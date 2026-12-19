@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>諸羅山盃 U12 洗衣登記</title>
+<meta name="claude:search" content="棒球隊比賽期間的送洗衣服登記與對帳工具。可切換 12/19、12/20 兩天，逐一勾選送洗球員、件數、洗衣袋，自動按件數計費，再記錄付款方式與是否已收款。有兩天累計合計表，並可複製摘要貼到群組。手機優先的清單介面。">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111614);--ink:light-dark(#14201b,#e8efe9);--mut:light-dark(#5d6b64,#9aa8a0);--line:light-dark(#dfe6e2,#26302b);--band:#0b5d3b;--acc:#f2b705;--bad:#c8432b;--card:light-dark(#f4f7f5,#1a211e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"PingFang TC","Noto Sans TC",sans-serif;overflow-x:clip}
+header{background:var(--band);color:#fff;padding:18px 16px 14px}
+h1{margin:0;font-size:24px;line-height:1.15}
+header p{margin:4px 0 0;opacity:.85;font-size:14px}
+.tabs{display:flex;gap:6px;margin-top:12px}
+.tabs button{flex:1;min-height:44px;border:0;border-radius:10px;font-size:16px;font-weight:600;background:rgba(255,255,255,.15);color:#fff}
+.tabs button.on{background:var(--acc);color:#14201b}
+.days button.on{background:#fff;color:var(--band)}
+.sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);position:sticky;top:0;z-index:2}
+.sum div{background:var(--bg);padding:8px 6px;text-align:center}
+.sum b{display:block;font-size:22px;line-height:1.1}
+.sum span{font-size:12px;color:var(--mut)}
+.cum{background:var(--card);border-bottom:1px solid var(--line);padding:8px 12px;font-size:14px;text-align:center}
+main{max-width:720px;margin:0 auto;padding:12px 12px 40px}
+.row{background:var(--card);border-radius:12px;padding:10px 12px;margin-bottom:8px;border:2px solid transparent}
+.row.in{border-color:var(--band)}
+.top{display:flex;align-items:center;gap:10px}
+.top label{display:flex;align-items:center;gap:10px;flex:1;font-size:18px;font-weight:600;min-height:44px}
+input[type=checkbox]{width:26px;height:26px;accent-color:var(--band);flex:none}
+.fee{font-weight:700;font-size:18px}
+.det{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.det label{font-size:13px;color:var(--mut);display:flex;flex-direction:column;gap:2px}
+.det label.ck{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:15px;min-height:44px}
+input[type=number],input[type=text],select{font-size:16px;min-height:44px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--bg);color:var(--ink);width:100%}
+.step{display:flex;gap:6px}.step button{width:44px;min-height:44px;border:0;border-radius:8px;background:var(--band);color:#fff;font-size:22px}
+.step input{text-align:center}
+.paid{color:var(--band);font-weight:700}.due{color:var(--bad);font-weight:700}
+.hide{display:none}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.bar button{flex:1 1 140px;min-height:48px;border:0;border-radius:10px;font-size:16px;font-weight:600;background:var(--band);color:#fff}
+.bar button.ghost{background:transparent;color:var(--bad);border:1px solid var(--bad)}
+pre{white-space:pre-wrap;background:var(--card);padding:12px;border-radius:10px;font-size:14px}
+.note{font-size:13px;color:var(--mut)}
+.add{display:flex;gap:6px;margin-top:8px}.add button{min-height:44px;border:0;border-radius:8px;padding:0 14px;background:var(--band);color:#fff;font-size:16px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+tfoot td{font-weight:700}
+#confirm{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:20px;z-index:9}
+#confirm>div{background:var(--bg);border-radius:14px;padding:18px;max-width:340px}
+#confirm.hide{display:none}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+</style>
+</head>
+<body>
+<header>
+<h1>諸羅山盃 U12 洗衣登記</h1>
+<p>每天 15:55 大廳收衣 · 16:00 交老闆 · 5 件內 $100，每多 1 件 +$20</p>
+<div class="tabs days" id="days"></div>
+<div class="tabs" id="modes"><button id="t1" class="on">① 收衣登記</button><button id="t2">② 取衣收款</button></div>
+</header>
+<div class="sum" id="sum"></div>
+<div class="cum" id="cum"></div>
+<main>
+<div id="list"></div>
+<div class="add" id="addRow"><input type="text" id="newName" placeholder="新增球員姓名"><button id="addBtn">新增</button></div>
+<div class="bar"><button id="copy">複製摘要（貼群組）</button><button id="reset" class="ghost">清空重來</button></div>
+<p class="note" id="copied"></p>
+<pre id="out"></pre>
+<p class="note">特殊衣物（機能衣、羽絨衣等）依店面價格，請在「特殊加價」填老闆報的金額。資料存在這支手機的瀏覽器裡。</p>
+</main>
+<div id="confirm" class="hide"><div><p>確定清空兩天所有登記？</p><div class="bar"><button id="yes" class="ghost">清空</button><button id="no">取消</button></div></div></div>
+<script>
+{
+const ROSTER=[["林昕陽",""],["賴璽丞",""],["陳冠廷",""],["江宥新",""],["顏英吉",""],["莊皓宇",""],["謝恩祁",""],["林駿",""],["何柏頡",""],["黃宥羲",""],["廖品誠",""],["翁丞毅",""]];
+const COACHES=["教練 A","教練 B"];
+const DAYS=[["1219","12/19(六)"],["1220","12/20(日)"]];
+const KEY="zls-u12-laundry-v2";
+const list=()=>[...ROSTER.map(([n,m])=>({n,in:false,pcs:5,bag:false,extra:0,note:"",m,paid:false})),...COACHES.map(n=>({n,c:true,in:false,pcs:5,bag:false,extra:0,note:"",m:"",paid:false}))];
+const fresh=()=>({tab:1,day:"1219",d:{"1219":{p:list()},"1220":{p:list()}}});
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+const hot=window.claude?.hot;
+if(!S&&hot?.data?.d)S=hot.data;
+if(!S||!S.d){S=fresh();}
+DAYS.forEach(([k])=>{if(!S.d[k])S.d[k]={p:list()};const p=S.d[k].p;COACHES.forEach(n=>{const x=p.find(y=>y.n===n);if(x){x.c=true;x.paid=false}else p.push({n,c:true,in:false,pcs:5,bag:false,extra:0,note:"",m:"",paid:false})})});
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+hot?.snapshot?.(()=>S);
+const fee=x=>x.in?100+Math.max(0,(Math.round(+x.pcs)||0)-5)*20+Math.max(0,Math.round(+x.extra)||0):0;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $=i=>document.getElementById(i);
+const P=()=>S.d[S.day].p;
+const dayName=k=>(DAYS.find(d=>d[0]===k)||[k,"兩天合計"])[1];
+const stat=p=>{const ins=p.filter(x=>x.in),par=ins.filter(x=>!x.c);const tot=ins.reduce((a,x)=>a+fee(x),0);const rec=par.reduce((a,x)=>a+fee(x),0);const got=par.filter(x=>x.paid).reduce((a,x)=>a+fee(x),0);return{ins,par,tot,rec,got,pcs:ins.reduce((a,x)=>a+(+x.pcs||0),0),bags:ins.filter(x=>x.bag).length}};
+function people(){const m=new Map();DAYS.forEach(([k])=>S.d[k].p.forEach(x=>{if(!m.has(x.n))m.set(x.n,{n:x.n,c:!!x.c,v:{},due:0,tot:0});const r=m.get(x.n);r.v[k]=x;if(x.in){r.tot+=fee(x);if(!x.paid&&!x.c)r.due+=fee(x)}}));return[...m.values()]}
+function cum(){let t=0,r=0,g=0;DAYS.forEach(([k])=>{const s=stat(S.d[k].p);t+=s.tot;r+=s.rec;g+=s.got});return{t,r,g}}
+const cells=a=>a.map(([b,t])=>`<div><b>${esc(b)}</b><span>${t}</span></div>`).join("");
+function summary(){
+  const c=cum();
+  $("cum").innerHTML=`兩天累計：付老闆 <b>$${c.t}</b>｜家長應收 <b>$${c.r}</b>｜已收 <b>$${c.g}</b>｜未收 <b>$${c.r-c.g}</b>`;
+  const lines=[];
+  if(S.day==="all"){
+    const ps=people().filter(r=>r.tot>0);
+    $("sum").innerHTML=cells([["$"+c.t,"付老闆"],["$"+c.r,"家長應收"],["$"+c.g,"已收"],["$"+(c.r-c.g),"未收"]]);
+    lines.push("諸羅山盃 U12 洗衣費兩天合計",`付老闆 $${c.t}（含教練 $${c.t-c.r}），家長應收 $${c.r}，已收 $${c.g}，未收 $${c.r-c.g}`,"");
+    ps.forEach((r,i)=>lines.push(`${i+1}. ${r.n} ${DAYS.map(([k,l])=>r.v[k]&&r.v[k].in?l.slice(0,5)+" $"+fee(r.v[k]):"").filter(Boolean).join("、")}，合計 $${r.tot}${r.c?"，教練免收":r.due?"，未付 $"+r.due:"，已付清"}`));
+    $("out").textContent=lines.join("\n");return;
+  }
+  const s=stat(P());
+  $("sum").innerHTML=cells(S.tab===1?[[s.ins.length,"送洗人數"],[s.bags+"/"+s.ins.length,"袋已確認"],[s.pcs,"總件數"],["$"+s.tot,"當天付老闆"]]:[["$"+s.rec,"當天家長應收"],["$"+s.got,"已收"],["$"+(s.rec-s.got),"未收"],[s.par.filter(x=>!x.paid).length,"未付人數"]]);
+  lines.push(`諸羅山盃 U12 送洗登記 ${dayName(S.day)}`,`送洗 ${s.ins.length} 人、${s.bags} 袋、共 ${s.pcs} 件，付老闆 $${s.tot}${s.tot>s.rec?"（含教練 $"+(s.tot-s.rec)+"，家長應收 $"+s.rec+"）":""}`,"");
+  s.ins.forEach((x,i)=>lines.push(`${i+1}. ${x.n} ${x.pcs}件 $${fee(x)}${x.note?"（"+x.note+"）":""}${S.tab===2?" "+(x.c?"教練免收":x.paid?"已付"+(x.m?"・"+x.m:""):"未付"):""}`));
+  if(S.tab===2){const un=s.par.filter(x=>!x.paid);lines.push("",un.length?`未付：${un.map(x=>x.n).join("、")}`:"全部已付清")}
+  $("out").textContent=lines.join("\n");
+}
+function renderAll(){
+  const c=cum();
+  const rows=people().map(r=>`<tr><td>${esc(r.n)}${r.c?'<span class="note">（教練）</span>':""}</td>${DAYS.map(([k])=>`<td>${r.v[k]&&r.v[k].in?"$"+fee(r.v[k])+(r.v[k].paid?" ✓":""):"—"}</td>`).join("")}<td>$${r.tot}</td><td class="${r.due?"due":"paid"}">${r.tot?(r.c?"免收":r.due?"$"+r.due:"付清"):""}</td></tr>`).join("");
+  $("list").innerHTML=`<table><thead><tr><th>球員</th>${DAYS.map(([,l])=>`<th>${l.slice(0,5)}</th>`).join("")}<th>合計</th><th>未付</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td>總計</td>${DAYS.map(([k])=>`<td>$${stat(S.d[k].p).tot}</td>`).join("")}<td>$${c.t}</td><td>$${c.r-c.g}</td></tr></tfoot></table><p class="note">「總計」是付老闆的金額。家長應收 $${c.r}，教練 $${c.t-c.r} 不向家長收。✓ 表示當天已收款。要改資料請切回當天。</p>`;
+}
+function render(){
+  $("days").innerHTML=[...DAYS,["all","兩天合計"]].map(([k,l])=>`<button data-day="${k}" class="${S.day===k?"on":""}">${l}</button>`).join("");
+  const all=S.day==="all";
+  $("modes").style.display=all?"none":"";$("addRow").style.display=all?"none":"";
+  $("t1").className=S.tab===1?"on":"";$("t2").className=S.tab===2?"on":"";
+  if(all){renderAll();summary();save();return}
+  $("list").innerHTML=P().map((x,i)=>{
+    if(S.tab===2&&!x.in)return"";
+    const d1=`<div class="det"><label>件數<div class="step"><button data-i="${i}" data-d="-1" aria-label="減少">−</button><input type="number" inputmode="numeric" min="1" data-i="${i}" data-k="pcs" value="${esc(x.pcs)}"><button data-i="${i}" data-d="1" aria-label="增加">＋</button></div></label><label class="ck"><input type="checkbox" data-i="${i}" data-k="bag" ${x.bag?"checked":""}>洗衣袋裝好、有號碼</label><label>特殊加價 $<input type="number" inputmode="numeric" data-i="${i}" data-k="extra" value="${esc(x.extra||"")}"></label><label>備註<input type="text" data-i="${i}" data-k="note" value="${esc(x.note)}"></label></div>`;
+    const d2=`<div class="det"><label>付款方式<select data-i="${i}" data-k="m">${["","現金","LINE Pay","轉帳"].map(o=>`<option ${o===x.m?"selected":""} value="${o}">${o||"未選"}</option>`).join("")}</select></label><label class="ck"><input type="checkbox" data-i="${i}" data-k="paid" ${x.paid?"checked":""}>已收款</label></div>`;
+    const right=S.tab===1?(x.in?`<span class="fee">$${fee(x)}</span>`:""):(x.c?`<span class="note">$${fee(x)} 教練免收</span>`:`<span class="${x.paid?"paid":"due"}">$${fee(x)} ${x.paid?"已付":"未付"}</span>`);
+    const top=S.tab===1?`<label><input type="checkbox" data-i="${i}" data-k="in" ${x.in?"checked":""}>${esc(x.n)}${x.c?' <span class="note">教練</span>':""}</label>`:`<label style="font-size:18px">${esc(x.n)} <span class="note">${x.c?"教練・":""}${x.pcs}件</span></label>`;
+    return`<div class="row ${x.in?"in":""}"><div class="top">${top}${right}</div>${S.tab===1?(x.in?d1:""):(x.c?"":d2)}</div>`;
+  }).join("")||`<p class="note">這天還沒有人登記送洗，先到「① 收衣登記」勾選。</p>`;
+  summary();save();
+}
+$("days").addEventListener("click",e=>{const b=e.target.closest("button[data-day]");if(!b)return;S.day=b.dataset.day;render();scrollTo(0,0)});
+$("list").addEventListener("click",e=>{const b=e.target.closest("button[data-d]");if(!b)return;const x=P()[b.dataset.i];x.pcs=Math.max(1,(+x.pcs||0)+(+b.dataset.d));render()});
+$("list").addEventListener("change",e=>{const t=e.target,k=t.dataset.k;if(!k)return;const x=P()[t.dataset.i];
+  x[k]=t.type==="checkbox"?t.checked:(t.type==="number"?Math.max(0,Math.round(+t.value)||0):t.value);
+  if(k==="pcs"&&x.pcs<1)x.pcs=1;
+  if(k==="in"&&!x.in){x.paid=false;x.bag=false}
+  render()});
+$("list").addEventListener("input",e=>{const t=e.target;if(t.dataset.k==="note"){P()[t.dataset.i].note=t.value;summary();save()}});
+$("t1").onclick=()=>{S.tab=1;render()};$("t2").onclick=()=>{S.tab=2;render()};
+$("addBtn").onclick=()=>{const n=$("newName").value.trim();if(!n)return;DAYS.forEach(([k])=>{if(!S.d[k].p.some(x=>x.n===n))S.d[k].p.push({n,in:k===S.day,pcs:5,bag:false,extra:0,note:"",m:"",paid:false})});$("newName").value="";render()};
+$("copy").onclick=()=>{navigator.clipboard.writeText($("out").textContent).then(()=>{$("copied").textContent="已複製，可以貼到 LINE。"}).catch(()=>{$("copied").textContent="無法自動複製，請長按下方文字複製。"})};
+$("reset").onclick=()=>$("confirm").classList.remove("hide");
+$("no").onclick=()=>$("confirm").classList.add("hide");
+$("yes").onclick=()=>{S=fresh();$("confirm").classList.add("hide");render()};
+render();
+}
+</script>
+</body>
+</html>
