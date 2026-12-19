@@ -93,7 +93,7 @@ tfoot td{font-weight:700}
 <div id="confirm" class="hide"><div><p>確定清空兩天所有登記？</p><div class="bar"><button id="yes" class="ghost">清空</button><button id="no">取消</button></div></div></div>
 <script>
 {
-const ROSTER=[["秦睿謙","LINE Pay"],["陳世峰",""],["何羿巽",""],["施佑羲","LINE Pay"],["陳庭垣",""],["鐘蔚時",""],["黃品諺",""],["葉紘均",""],["許兆亨",""],["廖弘易","轉帳"],["洪詠翊",""],["蔣成言",""],["吳宬安",""],["呂杰翰",""]];
+const ROSTER=[["秦睿謙","LINE Pay"],["陳世峰",""],["何羿巽",""],["施佑羲","LINE Pay"],["陳庭垣",""],["鐘蔚時",""],["黃品諺",""],["葉紘均",""],["許兆亨",""],["廖弘易","轉帳"],["洪詠翊",""],["蔣成言",""],["吳宬安",""],["呂杰翰",""],["黃晏",""]];
 const COACHES=["蔡教練","薛教練"];
 const DAYS=[["1219","12/19(六)"],["1220","12/20(日)"]];
 const KEY="zls-u10-laundry-v2",OLD="zls-u10-laundry-v1";
@@ -104,7 +104,7 @@ try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 const hot=window.claude?.hot;
 if(!S&&hot?.data?.d)S=hot.data;
 if(!S||!S.d){S=fresh();try{const o=JSON.parse(localStorage.getItem(OLD));if(o&&Array.isArray(o.p))S.d["1219"].p=o.p}catch(e){}}
-function ensureCoaches(){DAYS.forEach(([k])=>{if(!S.d[k])S.d[k]={p:list()};const p=S.d[k].p;COACHES.forEach(n=>{const x=p.find(y=>y.n===n);if(x){x.c=true;x.paid=false}else p.push({n,c:true,in:false,pcs:5,bag:false,extra:0,note:"",m:"",paid:false})})});}
+function ensureCoaches(){DAYS.forEach(([k])=>{if(!S.d[k])S.d[k]={p:list()};const p=S.d[k].p;ROSTER.forEach(([n,m])=>{if(!p.find(y=>y.n===n)){const ci=p.findIndex(y=>y.c);const o={n,in:false,pcs:5,bag:false,extra:0,note:"",m,paid:false};if(ci<0)p.push(o);else p.splice(ci,0,o)}});COACHES.forEach(n=>{const x=p.find(y=>y.n===n);if(x){x.c=true;x.paid=false}else p.push({n,c:true,in:false,pcs:5,bag:false,extra:0,note:"",m:"",paid:false})})});}
 ensureCoaches();
 const API="https://script.google.com/macros/s/AKfycbymkljiMxS6onSS_U6LSlz31tGJfzIUSoZAGSkX3NoCF0p-2TiyZvEc9oQ5A9XmXsy7-w/exec",TEAM="u10";
 let lastSent="",sendT=null,remoteOK=false,lastLocal=null;
