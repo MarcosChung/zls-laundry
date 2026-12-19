@@ -17,7 +17,23 @@ header p{margin:4px 0 0;opacity:.85;font-size:14px}
 .tabs button{flex:1;min-height:44px;border:0;border-radius:10px;font-size:16px;font-weight:600;background:rgba(255,255,255,.15);color:#fff}
 .tabs button.on{background:var(--acc);color:#14201b}
 .days button.on{background:#fff;color:var(--band)}
-.sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);position:sticky;top:0;z-index:2}
+.sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);}
+.stick{position:sticky;top:0;z-index:3;background:var(--bg);border-bottom:1px solid var(--line)}
+#cloud{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px;font-size:14px;font-weight:600;border:0;width:100%;text-align:left;font-family:inherit}
+#cloud.ok{background:light-dark(#e4f4ea,#123222);color:light-dark(#0b5d3b,#8fd8ad)}
+#cloud.busy{background:light-dark(#fff4d6,#3a2e0c);color:light-dark(#7a5300,#f2cf6b)}
+#cloud.err{background:light-dark(#fde4df,#3d1a14);color:light-dark(#a3301b,#f4a593)}
+#cloud.off{background:var(--card);color:var(--mut)}
+#cloud small{font-weight:400}
+.line{display:flex;align-items:center;gap:8px;padding:6px 12px;font-size:14px}
+.line span{flex:1}
+.line button{min-height:36px;border:0;border-radius:8px;padding:0 10px;background:var(--band);color:#fff;font-size:14px}
+details.sumbox summary{padding:2px 12px 6px;font-size:13px;color:var(--mut);cursor:pointer}
+details.sumbox pre{margin:0 12px 8px;max-height:40vh;overflow:auto}
+.st{font-size:13px;font-weight:600;white-space:nowrap}
+.st.saving{color:light-dark(#7a5300,#f2cf6b)}.st.saved{color:var(--band)}.st.err{color:var(--bad);text-decoration:underline}
+.st.fade{opacity:0;transition:opacity .6s}
+.row.err{border-color:var(--bad)}
 .sum div{background:var(--bg);padding:8px 6px;text-align:center}
 .sum b{display:block;font-size:22px;line-height:1.1}
 .sum span{font-size:12px;color:var(--mut)}
@@ -57,19 +73,22 @@ tfoot td{font-weight:700}
 <header>
 <h1>諸羅山盃 U10 洗衣登記</h1>
 <p>每天 15:55 大廳收衣 · 16:00 交老闆 · 5 件內 $100，每多 1 件 +$20</p>
+<p>特殊衣物（機能衣、羽絨衣等）依店面價格，在「特殊加價」填老闆報的金額</p>
 <div class="tabs days" id="days"></div>
 <div class="tabs" id="modes"><button id="t1" class="on">① 收衣登記</button><button id="t2">② 取衣收款</button></div>
 </header>
+<div class="stick">
 <div class="sum" id="sum"></div>
 <div class="cum" id="cum"></div>
+<button id="cloud" class="off" type="button"><span id="cloudMsg">連線中…</span><small id="cloudTime"></small></button>
+<div class="line"><span id="line"></span><button id="copy" type="button">複製摘要</button></div>
+<p class="note" id="copied" style="margin:0 12px"></p>
+<details class="sumbox"><summary>看完整摘要</summary><pre id="out"></pre></details>
+</div>
 <main>
 <div id="list"></div>
 <div class="add" id="addRow"><input type="text" id="newName" placeholder="新增球員姓名"><button id="addBtn">新增</button></div>
-<div class="bar"><button id="copy">複製摘要（貼群組）</button><button id="reset" class="ghost">清空重來</button></div>
-<p class="note" id="copied"></p>
-<p class="note" id="sync"></p>
-<pre id="out"></pre>
-<p class="note">特殊衣物（機能衣、羽絨衣等）依店面價格，請在「特殊加價」填老闆報的金額。資料存在這支手機的瀏覽器裡。</p>
+<div class="bar"><button id="reset" class="ghost">清空重來</button></div>
 </main>
 <div id="confirm" class="hide"><div><p>確定清空兩天所有登記？</p><div class="bar"><button id="yes" class="ghost">清空</button><button id="no">取消</button></div></div></div>
 <script>
@@ -89,26 +108,42 @@ function ensureCoaches(){DAYS.forEach(([k])=>{if(!S.d[k])S.d[k]={p:list()};const
 ensureCoaches();
 const API="https://script.google.com/macros/s/AKfycbymkljiMxS6onSS_U6LSlz31tGJfzIUSoZAGSkX3NoCF0p-2TiyZvEc9oQ5A9XmXsy7-w/exec",TEAM="u10";
 let lastSent="",sendT=null,remoteOK=false,lastLocal=null;
-const syncMsg=t=>{const e=document.getElementById("sync");if(e)e.textContent=t};
+const RS={};let dirty=new Set(),errCount=0;
+const hhmm=()=>{const d=new Date();return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")};
+function cloud(cls,msg,t){const b=document.getElementById("cloud");if(!b)return;b.className=cls;document.getElementById("cloudMsg").textContent=msg;document.getElementById("cloudTime").textContent=t||""}
+const syncMsg=t=>{};
+function mark(day,i){const k=day+":"+i;RS[k]="saving";dirty.add(k)}
+function paint(){document.querySelectorAll(".st[data-key]").forEach(el=>{const v=RS[el.dataset.key];el.className="st"+(v?" "+v:"");el.textContent=v==="saving"?"儲存中…":v==="saved"?"✓ 已存":v==="err"?"沒存到，點我重試":"";const row=el.closest(".row");if(row)row.classList.toggle("err",v==="err")})}
+function settle(ok){
+  const keys=[...dirty];dirty=new Set();
+  keys.forEach(k=>{RS[k]=ok?"saved":"err"});
+  errCount=Object.values(RS).filter(v=>v==="err").length;
+  if(ok){Object.keys(RS).forEach(k=>{if(RS[k]==="err")RS[k]="saved"});errCount=0;cloud("ok","全部已存到雲端",hhmm());
+    setTimeout(()=>{keys.forEach(k=>{if(RS[k]==="saved"){const el=document.querySelector(`.st[data-key="${k}"]`);if(el)el.classList.add("fade")}})},2000);
+    setTimeout(()=>{keys.forEach(k=>{if(RS[k]==="saved")delete RS[k]});paint()},2700);}
+  else cloud("err",`有 ${errCount} 筆沒存到雲端，點這裡重試`,"資料仍在手機");
+  paint();
+}
+function retry(){lastSent="";if(!remoteOK){pull();return}send()}
 function send(){
   if(!API.startsWith("https://"))return;
   const body=JSON.stringify(S.d);if(body===lastSent)return;
-  clearTimeout(sendT);syncMsg("儲存到雲端中…");
+  clearTimeout(sendT);cloud("busy","儲存中…");paint();
   sendT=setTimeout(()=>{const u=S.u,payload=JSON.stringify({k:TEAM,u,s:{d:S.d}});
     fetch(API,{method:"POST",body:payload}).then(r=>r.json()).then(j=>{
-      if(j&&j.stale&&j.s&&j.s.d){S.d=j.s.d;S.u=j.u;lastSent=lastLocal=JSON.stringify(S.d);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){};render();syncMsg("已換成雲端上較新的資料");return}
-      if(j&&j.ok){lastSent=body;syncMsg("已存到雲端")}else syncMsg("雲端沒存成功，資料仍在這支手機")
-    }).catch(()=>syncMsg("目前連不到雲端，資料仍在這支手機，有網路時再改一次就會補存"))},1200);
+      if(j&&j.stale&&j.s&&j.s.d){S.d=j.s.d;S.u=j.u;lastSent=lastLocal=JSON.stringify(S.d);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){};dirty=new Set();Object.keys(RS).forEach(k=>delete RS[k]);render();cloud("ok","已換成雲端上較新的資料",hhmm());return}
+      if(j&&j.ok){lastSent=body;settle(true)}else settle(false)
+    }).catch(()=>settle(false))},1200);
 }
 const save=()=>{const now=JSON.stringify(S.d);if(lastLocal===null)lastLocal=now;else if(now!==lastLocal){S.u=Date.now();lastLocal=now}try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){};if(remoteOK)send()};
 function pull(){
-  if(!API.startsWith("https://")){syncMsg("資料存在這支手機");return}
-  syncMsg("讀取雲端資料中…");
+  if(!API.startsWith("https://")){cloud("off","資料存在這支手機");return}
+  cloud("busy","讀取雲端資料中…");
   fetch(API+"?k="+TEAM).then(r=>r.json()).then(j=>{
     remoteOK=true;
-    if(j&&j.s&&j.s.d&&(+j.u||0)>(+S.u||0)){S.d=j.s.d;S.u=+j.u;DAYS.forEach(([k])=>{if(!S.d[k])S.d[k]={p:list()}});ensureCoaches();lastSent=lastLocal=JSON.stringify(S.d);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){};render();syncMsg("已載入雲端資料")}
-    else{syncMsg("已連上雲端");if(JSON.stringify(S.d)!==JSON.stringify(fresh().d)){S.u=S.u||Date.now();send()}else lastSent=JSON.stringify(S.d)}
-  }).catch(()=>{syncMsg("目前連不到雲端，資料存在這支手機");setTimeout(pull,30000)});
+    if(j&&j.s&&j.s.d&&(+j.u||0)>(+S.u||0)){S.d=j.s.d;S.u=+j.u;DAYS.forEach(([k])=>{if(!S.d[k])S.d[k]={p:list()}});ensureCoaches();lastSent=lastLocal=JSON.stringify(S.d);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){};render();cloud("ok","已載入雲端資料",hhmm())}
+    else{cloud("ok","已連上雲端",hhmm());if(JSON.stringify(S.d)!==JSON.stringify(fresh().d)){S.u=S.u||Date.now();send()}else lastSent=JSON.stringify(S.d)}
+  }).catch(()=>{cloud("err","連不到雲端，資料先存在手機，點這裡重試");setTimeout(pull,30000)});
 }
 hot?.snapshot?.(()=>S);
 const fee=x=>x.in?100+Math.max(0,(Math.round(+x.pcs)||0)-5)*20+Math.max(0,Math.round(+x.extra)||0):0;
@@ -129,14 +164,14 @@ function summary(){
     $("sum").innerHTML=cells([["$"+c.t,"付老闆"],["$"+c.r,"家長應收"],["$"+c.g,"已收"],["$"+(c.r-c.g),"未收"]]);
     lines.push("諸羅山盃 U10 洗衣費兩天合計",`付老闆 $${c.t}（含教練 $${c.t-c.r}），家長應收 $${c.r}，已收 $${c.g}，未收 $${c.r-c.g}`,"");
     ps.forEach((r,i)=>lines.push(`${i+1}. ${r.n} ${DAYS.map(([k,l])=>r.v[k]&&r.v[k].in?l.slice(0,5)+" $"+fee(r.v[k]):"").filter(Boolean).join("、")}，合計 $${r.tot}${r.c?"，教練免收":r.due?"，未付 $"+r.due:"，已付清"}`));
-    $("out").textContent=lines.join("\n");return;
+    $("out").textContent=lines.join("\n");$("line").textContent=lines[1]||"";return;
   }
   const s=stat(P());
   $("sum").innerHTML=cells(S.tab===1?[[s.ins.length,"送洗人數"],[s.bags+"/"+s.ins.length,"袋已確認"],[s.pcs,"總件數"],["$"+s.tot,"當天付老闆"]]:[["$"+s.rec,"當天家長應收"],["$"+s.got,"已收"],["$"+(s.rec-s.got),"未收"],[s.par.filter(x=>!x.paid).length,"未付人數"]]);
   lines.push(`諸羅山盃 U10 送洗登記 ${dayName(S.day)}`,`送洗 ${s.ins.length} 人、${s.bags} 袋、共 ${s.pcs} 件，付老闆 $${s.tot}${s.tot>s.rec?"（含教練 $"+(s.tot-s.rec)+"，家長應收 $"+s.rec+"）":""}`,"");
   s.ins.forEach((x,i)=>lines.push(`${i+1}. ${x.n} ${x.pcs}件 $${fee(x)}${x.note?"（"+x.note+"）":""}${S.tab===2?" "+(x.c?"教練免收":x.paid?"已付"+(x.m?"・"+x.m:""):"未付"):""}`));
   if(S.tab===2){const un=s.par.filter(x=>!x.paid);lines.push("",un.length?`未付：${un.map(x=>x.n).join("、")}`:"全部已付清")}
-  $("out").textContent=lines.join("\n");
+  $("out").textContent=lines.join("\n");$("line").textContent=lines[1]||"";
 }
 function renderAll(){
   const c=cum();
@@ -155,18 +190,20 @@ function render(){
     const d2=`<div class="det"><label>付款方式<select data-i="${i}" data-k="m">${["","現金","LINE Pay","轉帳"].map(o=>`<option ${o===x.m?"selected":""} value="${o}">${o||"未選"}</option>`).join("")}</select></label><label class="ck"><input type="checkbox" data-i="${i}" data-k="paid" ${x.paid?"checked":""}>已收款</label></div>`;
     const right=S.tab===1?(x.in?`<span class="fee">$${fee(x)}</span>`:""):(x.c?`<span class="note">$${fee(x)} 教練免收</span>`:`<span class="${x.paid?"paid":"due"}">$${fee(x)} ${x.paid?"已付":"未付"}</span>`);
     const top=S.tab===1?`<label><input type="checkbox" data-i="${i}" data-k="in" ${x.in?"checked":""}>${esc(x.n)}${x.c?' <span class="note">教練</span>':""}</label>`:`<label style="font-size:18px">${esc(x.n)} <span class="note">${x.c?"教練・":""}${x.pcs}件</span></label>`;
-    return`<div class="row ${x.in?"in":""}"><div class="top">${top}${right}</div>${S.tab===1?(x.in?d1:""):(x.c?"":d2)}</div>`;
+    return`<div class="row ${x.in?"in":""}"><div class="top">${top}<span class="st" data-key="${S.day}:${i}"></span>${right}</div>${S.tab===1?(x.in?d1:""):(x.c?"":d2)}</div>`;
   }).join("")||`<p class="note">這天還沒有人登記送洗，先到「① 收衣登記」勾選。</p>`;
-  summary();save();
+  summary();save();paint();
 }
 $("days").addEventListener("click",e=>{const b=e.target.closest("button[data-day]");if(!b)return;S.day=b.dataset.day;render();scrollTo(0,0)});
-$("list").addEventListener("click",e=>{const b=e.target.closest("button[data-d]");if(!b)return;const x=P()[b.dataset.i];x.pcs=Math.max(1,(+x.pcs||0)+(+b.dataset.d));render()});
+$("list").addEventListener("click",e=>{const b=e.target.closest("button[data-d]");if(!b)return;const x=P()[b.dataset.i];x.pcs=Math.max(1,(+x.pcs||0)+(+b.dataset.d));mark(S.day,b.dataset.i);render()});
 $("list").addEventListener("change",e=>{const t=e.target,k=t.dataset.k;if(!k)return;const x=P()[t.dataset.i];
   x[k]=t.type==="checkbox"?t.checked:(t.type==="number"?Math.max(0,Math.round(+t.value)||0):t.value);
   if(k==="pcs"&&x.pcs<1)x.pcs=1;
   if(k==="in"&&!x.in){x.paid=false;x.bag=false}
-  render()});
-$("list").addEventListener("input",e=>{const t=e.target;if(t.dataset.k==="note"){P()[t.dataset.i].note=t.value;summary();save()}});
+  mark(S.day,t.dataset.i);render()});
+$("list").addEventListener("input",e=>{const t=e.target;if(t.dataset.k==="note"){P()[t.dataset.i].note=t.value;mark(S.day,t.dataset.i);summary();save();paint()}});
+$("cloud").onclick=()=>{if(/err/.test($("cloud").className))retry()};
+$("list").addEventListener("click",e=>{if(e.target.closest(".st.err"))retry()});
 $("t1").onclick=()=>{S.tab=1;render()};$("t2").onclick=()=>{S.tab=2;render()};
 $("addBtn").onclick=()=>{const n=$("newName").value.trim();if(!n)return;DAYS.forEach(([k])=>{if(!S.d[k].p.some(x=>x.n===n))S.d[k].p.push({n,in:k===S.day,pcs:5,bag:false,extra:0,note:"",m:"",paid:false})});$("newName").value="";render()};
 $("copy").onclick=()=>{navigator.clipboard.writeText($("out").textContent).then(()=>{$("copied").textContent="已複製，可以貼到 LINE。"}).catch(()=>{$("copied").textContent="無法自動複製，請長按下方文字複製。"})};
